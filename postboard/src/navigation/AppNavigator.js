@@ -1,18 +1,19 @@
 import React from 'react';
-import { Text } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-
-// Telas
-import FeedScreen from '../screens/FeedScreen';
-import DetalhesScreen from '../screens/DetalhesScreen';
+import { Text } from 'react-native';
+ 
+// Importa as telas
+import FeedScreen       from '../screens/FeedScreen';
+import DetalhesScreen   from '../screens/DetalhesScreen';
 import FormularioScreen from '../screens/FormularioScreen';
-
-// Navegadores
+ 
+// Cria as instâncias dos navegadores
 const Stack = createNativeStackNavigator();
-const Tab = createBottomTabNavigator();
-
-// Stack da aba Feed
+const Tab   = createBottomTabNavigator();
+ 
+// ─── Stack Navigator da aba Feed ───────────────────────────
+// Agrupa FeedScreen e DetalhesScreen em um fluxo linear
 function FeedStack() {
   return (
     <Stack.Navigator
@@ -35,14 +36,16 @@ function FeedStack() {
     </Stack.Navigator>
   );
 }
-
-// Navegação principal (Tabs)
+ 
+// ─── Bottom Tab Navigator (raiz) ───────────────────────────
+// Define as abas principais do aplicativo
 export default function AppNavigator() {
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
-        headerShown: false,
+        headerShown: false,   // O Stack já mostra o header
         tabBarActiveTintColor: '#1a56db',
+        tabBarShowLabel: false,
         tabBarInactiveTintColor: '#9ca3af',
         tabBarStyle: {
           backgroundColor: '#ffffff',
@@ -51,17 +54,13 @@ export default function AppNavigator() {
           paddingBottom: 4,
           height: 60,
         },
+        // Ícone de cada aba usando emoji (sem dependência extra)
         tabBarIcon: ({ focused }) => {
           const icones = {
-            FeedTab: focused ? '📋' : '📄',
+            FeedTab:       focused ? '📋' : '📄',
             FormularioTab: focused ? '✏️' : '📝',
           };
-
-          return (
-            <Text style={{ fontSize: 22 }}>
-              {icones[route.name]}
-            </Text>
-          );
+          return <Text style={{ fontSize: 22 }}>{icones[route.name]}</Text>;
         },
       })}
     >
@@ -70,7 +69,6 @@ export default function AppNavigator() {
         component={FeedStack}
         options={{ tabBarLabel: 'Posts' }}
       />
-
       <Tab.Screen
         name="FormularioTab"
         component={FormularioScreen}
@@ -83,5 +81,6 @@ export default function AppNavigator() {
         }}
       />
     </Tab.Navigator>
+    
   );
 }
