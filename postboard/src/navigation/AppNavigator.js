@@ -1,86 +1,158 @@
-import React from 'react';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Text } from 'react-native';
- 
-// Importa as telas
-import FeedScreen       from '../screens/FeedScreen';
-import DetalhesScreen   from '../screens/DetalhesScreen';
-import FormularioScreen from '../screens/FormularioScreen';
- 
-// Cria as instâncias dos navegadores
-const Stack = createNativeStackNavigator();
-const Tab   = createBottomTabNavigator();
- 
-// ─── Stack Navigator da aba Feed ───────────────────────────
-// Agrupa FeedScreen e DetalhesScreen em um fluxo linear
-function FeedStack() {
+import React, { useState, useEffect, useLayoutEffect } from 'react';
+import {
+  View, Text, FlatList, StyleSheet,
+  TouchableOpacity, RefreshControl,
+} from 'react-native';
+import { getPosts } from '../services/api';
+import { salvar, ler, lerMesmoExpirado, CHAVES } from '../storage/cache';
+import PostCard from '../components/PostCard';
+import LoadingIndicator from '../components/LoadingIndicator';
+import EmptyState from '../components/EmptyState';
+
+export default function FeedScreen({ navigation }) {
+  const [posts, setPosts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [erro, setErro] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [fonteOffline, setFonteOffline] = useState(false);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <TouchableOpacity
+          onPress={() => navigation.navigate('FormularioTab')}
+          style={{ marginRight: 4, padding: 4 }}
+        >
+          <Text style={{ color: '#fff', fontSize: 28, fontWeight: '300' }}>+</Text>
+        </TouchableOpacity>
+      ),
+    });
+  }, [navigation]);
+
+  useEffect(() => {
+    carregarPosts();
+  }, []);
+
+  async function carregarPosts() {
+    try {
+      setLoading(true);
+      setErro(null);
+
+      const cacheValido = await ler(CHAVES.POSTS);
+      if (cacheValido) {
+        setPosts(cacheValido);
+        setFonteOffline(false);
+        setLoading(false);
+        return;
+      }
+
+      const dados = await getPosts();
+      setPosts(dados);
+      await salvar(CHAVES.POSTS, dados);
+      setFonteOffline(false);
+
+    } catch (e) {
+      const cacheAntigo = await lerMesmoExpirado(CHAVES.POSTS);
+      if (cacheAntigo) {
+        setPosts(cacheAntigo);
+        setFonteOffline(true);
+      } else {
+        setErro('Sem conexão e sem dados em cache.\nVerifique sua internet.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function onRefresh() {
+    try {
+      setRefreshing(true);
+      setErro(null);
+
+      const dados = await getPosts();
+      setPosts(dados);
+      await salvar(CHAVES.POSTS, dados);
+      setFonteOffline(false);
+
+    } catch (e) {
+      setErro('Não foi possível atualizar. Verifique sua conexão.');
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  if (loading) return <LoadingIndicator mensagem="Carregando posts..." />;
+
+  if (erro && posts.length === 0) {
+    return (
+      <EmptyState
+        icone="⚠️"
+        titulo="Ops! Algo deu errado"
+        mensagem={erro}
+        textoBotao="Tentar novamente"
+        onBotao={carregarPosts}
+      />
+    );
+  }
+
   return (
-    <Stack.Navigator
-      screenOptions={{
-        headerStyle: { backgroundColor: '#1e3a5f' },
-        headerTintColor: '#ffffff',
-        headerTitleStyle: { fontWeight: 'bold' },
-      }}
-    >
-      <Stack.Screen
-        name="Feed"
-        component={FeedScreen}
-        options={{ title: 'PostBoard' }}
+    <View style={styles.container}>
+      {fonteOffline && (
+        <View style={styles.bannerOffline}>
+          <Text style={styles.bannerTexto}>
+            📡 Sem internet — exibindo dados salvos anteriormente
+          </Text>
+        </View>
+      )}
+
+      <FlatList
+        data={posts}
+        keyExtractor={(item) => String(item.id)}
+        renderItem={({ item }) => (
+          <PostCard
+            post={item}
+            onPress={() => navigation.navigate('Detalhes', { post: item })}
+          />
+        )}
+        ListEmptyComponent={
+          <EmptyState
+            icone="📭"
+            titulo="Nenhum post encontrado"
+            mensagem="A lista está vazia."
+          />
+        }
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={['#1a56db']}
+            tintColor="#1a56db"
+          />
+        }
+        contentContainerStyle={
+          posts.length === 0 ? styles.listaVazia : styles.lista
+        }
+        ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
       />
-      <Stack.Screen
-        name="Detalhes"
-        component={DetalhesScreen}
-        options={{ title: 'Detalhes do Post' }}
-      />
-    </Stack.Navigator>
+    </View>
   );
 }
- 
-// ─── Bottom Tab Navigator (raiz) ───────────────────────────
-// Define as abas principais do aplicativo
-export default function AppNavigator() {
-  return (
-    <Tab.Navigator
-      screenOptions={({ route }) => ({
-        headerShown: false,   // O Stack já mostra o header
-        tabBarActiveTintColor: '#1a56db',
-        tabBarShowLabel: false,
-        tabBarInactiveTintColor: '#9ca3af',
-        tabBarStyle: {
-          backgroundColor: '#ffffff',
-          borderTopColor: '#e5e7eb',
-          borderTopWidth: 1,
-          paddingBottom: 4,
-          height: 60,
-        },
-        // Ícone de cada aba usando emoji (sem dependência extra)
-        tabBarIcon: ({ focused }) => {
-          const icones = {
-            FeedTab:       focused ? '📋' : '📄',
-            FormularioTab: focused ? '✏️' : '📝',
-          };
-          return <Text style={{ fontSize: 22 }}>{icones[route.name]}</Text>;
-        },
-      })}
-    >
-      <Tab.Screen
-        name="FeedTab"
-        component={FeedStack}
-        options={{ tabBarLabel: 'Posts' }}
-      />
-      <Tab.Screen
-        name="FormularioTab"
-        component={FormularioScreen}
-        options={{
-          tabBarLabel: 'Novo Post',
-          title: 'Novo Post',
-          headerShown: true,
-          headerStyle: { backgroundColor: '#1e3a5f' },
-          headerTintColor: '#ffffff',
-        }}
-      />
-    </Tab.Navigator>
-    
-  );
-}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#f3f4f6' },
+  lista: { padding: 16, paddingBottom: 32 },
+  listaVazia: { flex: 1, justifyContent: 'center' },
+  bannerOffline: {
+    backgroundColor: '#fef3c7',
+    borderBottomWidth: 1,
+    borderBottomColor: '#fcd34d',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  bannerTexto: {
+    fontSize: 13,
+    color: '#92400e',
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+});
